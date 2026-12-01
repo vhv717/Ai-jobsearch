@@ -1,0 +1,20 @@
+{
+  "name": "remote-boards-cli",
+  "version": "1.0.0",
+  "description": "CLI for remote-only job boards (Himalayas, Remotive, RemoteOK), filtered to jobs open to candidates in a given country. Zero runtime dependencies. Personal use only.",
+  "type": "module",
+  "main": "src/cli.ts",
+  "bin": {
+    "remote-boards-search": "src/cli.ts"
+  },
+  "scripts": {
+    "start": "bun run src/cli.ts",
+    "test": "bun test --timeout 30000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/bun": "1.4.4"
+  }
+}
