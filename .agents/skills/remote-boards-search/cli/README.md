@@ -1,6 +1,6 @@
 # remote-boards-cli
 
-Remote jobs from **Himalayas**, **Remotive** and **RemoteOK**, filtered to postings open
+Remote jobs from **Himalayas**, **Remotive**, **RemoteOK**, **Jobicy**, **Arbeitnow**, **We Work Remotely** and **Working Nomads**, filtered to postings open
 to candidates in a given country (default India). Zero runtime dependencies.
 
 ```bash

@@ -47,7 +47,7 @@ USAGE
 
 SEARCH FLAGS
   --query, -q <text>        Keywords (title, skill). All words must match. Recommended.
-  --source, -s <list>       Comma list of himalayas,remotive,remoteok, or "all" (default).
+  --source, -s <list>       Comma list of himalayas,remotive,remoteok,jobicy,arbeitnow,weworkremotely,workingnomads, or "all" (default).
   --country, -c <name>      Country the candidate lives in. Default "India".
   --include-unspecified     Also return jobs whose board gives no location restriction
                             (mostly RemoteOK); check the description before applying.

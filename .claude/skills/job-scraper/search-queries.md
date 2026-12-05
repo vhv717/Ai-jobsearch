@@ -29,7 +29,7 @@ Pass these flags with every plain term. Terms themselves carry no location.
 
 | Portal skill | Flags for remote-from-India | Notes |
 |---|---|---|
-| `remote-boards-search` | *(defaults: `--country India`, all three boards)* | Remote-only boards (Himalayas, Remotive, RemoteOK). Each result has `eligibility` (`country` / `region` / `worldwide`); "USA only"-style jobs are already dropped. **Highest-value source for this target.** |
+| `remote-boards-search` | *(defaults: `--country India`, all seven boards)* | Remote-only boards (Himalayas, Remotive, RemoteOK, Jobicy, Arbeitnow, We Work Remotely, Working Nomads). Each result has `eligibility` (`country` / `region` / `worldwide`); "USA only"-style jobs are already dropped. **Highest-value source for this target.** |
 | `linkedin-search` | `-l "India"`, and prefix each term with `remote` (e.g. `-q "remote analyst"`) | **`--remote remote` does nothing** (tested 2026-11-22: identical results for remote / onsite / unset), so never treat LinkedIn hits as remote. Keep only hits whose location is the bare country `India` or whose title says Remote/WFH, then confirm with `detail`: the description must state remote ("fully remote", "Location: Remote", "remote-first", "work from home") and not require office days. City-located hits are almost always onsite or hybrid. |
 | `indeed-in-search` | `--remote remote` | Search results only (no `detail`: `/viewjob` is disallowed by robots.txt). Mostly Indian employers. Keep calls few; stop on `BLOCKED`. |
 
@@ -50,7 +50,7 @@ Google Jobs API with the user's own key, not set up). Check those manually in a 
 ## Search Sites
 
 Primary (CLIs installed in `.agents/skills/`):
-- **Himalayas, Remotive, RemoteOK** via `remote-boards-search` - remote-only boards, mostly foreign employers
+- **Himalayas, Remotive, RemoteOK, Jobicy, Arbeitnow, We Work Remotely, Working Nomads** via `remote-boards-search` - remote-only boards, mostly foreign employers
 - **linkedin.com/jobs** via `linkedin-search` - location India, workplace type Remote
 - **in.indeed.com** via `indeed-in-search` - remote filter
 

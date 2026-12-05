@@ -26,6 +26,10 @@ returns the jobs a candidate in your country may apply for. No login, no API key
 | **Himalayas** | Server-side "hires from <country>" filter; the largest India-eligible pool | Paginates (20/page) |
 | **Remotive** | Curated remote jobs, mostly US/EU employers | Small, delayed public feed (~15-20 jobs); filtered locally |
 | **RemoteOK** | Large global remote feed | `location` is often the employer's base, so blank ones are `unspecified` |
+| **Jobicy** | Newest 100 jobs plus the newest 100 tagged India | `jobGeo` (APAC, Anywhere, country names) |
+| **Arbeitnow** | Mostly Europe-based; only jobs flagged remote are kept | `location` is often a German city or "Homeoffice", so many are `restricted`/`unspecified` |
+| **We Work Remotely** | Public RSS of the newest ~100 jobs | `<region>` ("Anywhere in the World", "USA Only", ...) |
+| **Working Nomads** | Free public sample feed (~40 jobs) | `location` text; time-zone-only restrictions count as `restricted` |
 
 ## ⚠️ Personal use only
 
@@ -62,7 +66,7 @@ bun run .agents/skills/remote-boards-search/cli/src/cli.ts search [flags]
 Query syntax: plain keywords, every word must match (title, company, tags); phrase quoting and OR are not supported.
 
 - `--query`, `-q <text>` - keywords. Recommended.
-- `--source`, `-s <list>` - `himalayas,remotive,remoteok` or `all` (default).
+- `--source`, `-s <list>` - `himalayas,remotive,remoteok,jobicy,arbeitnow,weworkremotely,workingnomads` or `all` (default).
 - `--country`, `-c <name>` - where the candidate lives. Default `India`.
 - `--include-unspecified` - also return jobs with no stated restriction.
 - `--jobage <days>` - posted within N days.
@@ -77,7 +81,7 @@ bun run .agents/skills/remote-boards-search/cli/src/cli.ts detail <id|url> [--fo
 ```
 
 `id` is the `id` from search results (`himalayas:companies/<co>/jobs/<slug>`,
-`remotive:<n>`, `remoteok:<n>`) or the board's job URL. Returns the full description.
+`remotive:<n>`, `remoteok:<n>`, `jobicy:<n>`, `arbeitnow:<slug>`, `weworkremotely:<slug>`, `workingnomads:<n>`) or the board's job URL. Returns the full description.
 Feeds rotate, so an old job can return `NOT_FOUND`.
 
 ## Examples

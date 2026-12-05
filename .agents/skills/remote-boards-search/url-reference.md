@@ -35,3 +35,27 @@ User-Agent: `Mozilla/5.0 (compatible; remote-boards-cli/1.0)`.
 ## Caching
 
 Responses are cached for 30 minutes in `<os tmpdir>/remote-boards-cli-cache/` (keyed by URL hash). Set `REMOTE_BOARDS_NO_CACHE=1` to bypass.
+
+## Jobicy
+
+- **Feed:** `GET https://jobicy.com/api/v2/remote-jobs?count=100` and `...&geo=india`. JSON `{ jobs: [...] }`; fields `id`, `url`, `jobTitle`, `companyName`, `jobGeo`, `jobType`, `jobLevel`, `jobDescription` (HTML), `pubDate`.
+- **robots.txt:** `/api/` not disallowed.
+- **Terms (`friendlyNotice`):** credit Jobicy with a direct link and send applicants to the original job URL.
+
+## Arbeitnow
+
+- **Feed:** `GET https://www.arbeitnow.com/api/job-board-api` (page 1 = newest 300, updated hourly). Fields `slug`, `title`, `company_name`, `remote` (bool), `location`, `tags`, `job_types`, `description` (HTML), `created_at` (epoch).
+- **robots.txt:** allows everything.
+- **Terms (`meta.terms`):** free public API, don't abuse, link back; commercial use needs permission.
+
+## We Work Remotely
+
+- **Feed:** `GET https://weworkremotely.com/remote-jobs.rss` (newest ~100 across categories). Item tags: `title` ("Company: Role"), `region`, `country`, `category`, `type`, `description` (entity-escaped HTML), `pubDate`, `link`/`guid`.
+- **robots.txt:** allows `/` except account/admin pages and `/remote-jobs/*/apply`.
+
+## Working Nomads
+
+- **Feed:** `GET https://www.workingnomads.com/api/exposed_jobs/` (free public sample, ~40 jobs). Fields `url` (`/job/go/<id>/` redirect to the employer), `title`, `company_name`, `category_name`, `tags` (comma string), `location`, `pub_date`, `description` (HTML).
+- **robots.txt:** allows everything. Only the free feed is used, never the paid Premium listings.
+
+All four are free for job seekers: applications go to the employer at no cost.

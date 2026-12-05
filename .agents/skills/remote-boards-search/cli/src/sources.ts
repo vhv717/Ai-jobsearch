@@ -3,15 +3,17 @@
 
 import {
   classifyEligibility,
+  decodeHtmlEntities,
   htmlToText,
+  httpGet,
   jsonGet,
   matchesQuery,
   repairMojibake,
   type Eligibility,
 } from "./helpers.js"
 
-export type SourceName = "himalayas" | "remotive" | "remoteok"
-export const SOURCES: SourceName[] = ["himalayas", "remotive", "remoteok"]
+export type SourceName = "himalayas" | "remotive" | "remoteok" | "jobicy" | "arbeitnow" | "weworkremotely" | "workingnomads"
+export const SOURCES: SourceName[] = ["himalayas", "remotive", "remoteok", "jobicy", "arbeitnow", "weworkremotely", "workingnomads"]
 
 export interface Job {
   id: string // "<source>:<native id>" - pass as-is to `detail`
@@ -227,6 +229,268 @@ async function searchRemoteOk(q: SourceQuery): Promise<Job[]> {
     .map((j) => fromRemoteOk(j, q.country, false))
 }
 
+// ------------------------------------------------------------------- Jobicy
+// https://jobicy.com/api/v2/remote-jobs - public JSON API. Terms: credit Jobicy
+// with a direct link and send applicants to the original job URL. The newest
+// 100 jobs are fetched, plus the newest 100 tagged for India, and filtered here.
+
+interface JobicyJob {
+  id: number | string
+  url: string
+  jobTitle: string
+  companyName?: string
+  jobIndustry?: string[] | string
+  jobType?: string[] | string
+  jobGeo?: string
+  jobLevel?: string
+  jobExcerpt?: string
+  jobDescription?: string
+  pubDate?: string
+  annualSalaryMin?: number
+  annualSalaryMax?: number
+  salaryCurrency?: string
+}
+
+const JOBICY_FEEDS = [
+  "https://jobicy.com/api/v2/remote-jobs?count=100",
+  "https://jobicy.com/api/v2/remote-jobs?count=100&geo=india",
+]
+
+function asList(v: string[] | string | undefined): string[] {
+  if (!v) return []
+  return Array.isArray(v) ? v : [v]
+}
+
+function fromJobicy(j: JobicyJob, country: string, withDescription: boolean): Job {
+  const geo = decodeHtmlEntities(j.jobGeo ?? "").trim()
+  const text = htmlToText(j.jobDescription)
+  return {
+    id: `jobicy:${j.id}`,
+    source: "jobicy",
+    title: decodeHtmlEntities(j.jobTitle),
+    company: j.companyName ? decodeHtmlEntities(j.companyName) : null,
+    location: geo || null,
+    eligibility: classifyEligibility(geo ? geo.split(/[,;/]/) : [], country),
+    date: j.pubDate ? new Date(j.pubDate).toISOString() : null,
+    url: j.url,
+    employmentType: asList(j.jobType).join(", ") || null,
+    salary: salaryRange(j.annualSalaryMin, j.annualSalaryMax, j.salaryCurrency, "year"),
+    tags: [...(j.jobLevel ? [j.jobLevel] : []), ...asList(j.jobIndustry).map(decodeHtmlEntities)],
+    excerpt: excerpt(j.jobExcerpt ? decodeHtmlEntities(j.jobExcerpt) : text),
+    ...(withDescription ? { description: text } : {}),
+  }
+}
+
+async function jobicyFeed(): Promise<JobicyJob[]> {
+  const seen = new Set<string>()
+  const out: JobicyJob[] = []
+  for (const url of JOBICY_FEEDS) {
+    const data = await jsonGet<{ jobs?: JobicyJob[] }>(url)
+    for (const j of data?.jobs ?? []) {
+      if (seen.has(String(j.id))) continue
+      seen.add(String(j.id))
+      out.push(j)
+    }
+  }
+  return out
+}
+
+async function searchJobicy(q: SourceQuery): Promise<Job[]> {
+  if (q.page > 1) return []
+  const jobs = await jobicyFeed()
+  return jobs
+    .filter((j) => matchesQuery(q.query, j.jobTitle, j.companyName, asList(j.jobIndustry).join(" ")))
+    .map((j) => fromJobicy(j, q.country, false))
+}
+
+// ---------------------------------------------------------------- Arbeitnow
+// https://www.arbeitnow.com/api/job-board-api - free public API (link back,
+// don't abuse). Mostly Europe-based jobs; only those flagged remote are kept.
+// Page 1 holds the newest 300, updated hourly.
+
+interface ArbeitnowJob {
+  slug: string
+  company_name?: string
+  title: string
+  description?: string
+  remote?: boolean
+  url: string
+  tags?: string[]
+  job_types?: string[]
+  location?: string
+  created_at?: number
+}
+
+const ARBEITNOW_FEED = "https://www.arbeitnow.com/api/job-board-api"
+
+function fromArbeitnow(j: ArbeitnowJob, country: string, withDescription: boolean): Job {
+  const loc = (j.location ?? "").trim()
+  const text = htmlToText(j.description)
+  return {
+    id: `arbeitnow:${j.slug}`,
+    source: "arbeitnow",
+    title: j.title,
+    company: j.company_name ?? null,
+    location: loc || null,
+    eligibility: classifyEligibility(loc && !/^(remote( job)?)$/i.test(loc) ? [loc] : [], country),
+    date: isoFromEpoch(j.created_at),
+    url: j.url,
+    employmentType: (j.job_types ?? []).join(", ") || null,
+    salary: null,
+    tags: j.tags ?? [],
+    excerpt: excerpt(text),
+    ...(withDescription ? { description: text } : {}),
+  }
+}
+
+async function arbeitnowFeed(): Promise<ArbeitnowJob[]> {
+  const data = await jsonGet<{ data?: ArbeitnowJob[] }>(ARBEITNOW_FEED)
+  return (data?.data ?? []).filter((j) => j.remote === true)
+}
+
+async function searchArbeitnow(q: SourceQuery): Promise<Job[]> {
+  if (q.page > 1) return []
+  const jobs = await arbeitnowFeed()
+  return jobs
+    .filter((j) => matchesQuery(q.query, j.title, j.company_name, (j.tags ?? []).join(" ")))
+    .map((j) => fromArbeitnow(j, q.country, false))
+}
+
+// ---------------------------------------------------------- We Work Remotely
+// https://weworkremotely.com/remote-jobs.rss - public RSS feed of the newest
+// jobs across categories. <region> holds who may apply ("Anywhere in the
+// World", "USA Only", ...). Titles are "Company: Role".
+
+interface WwrItem {
+  title: string
+  company: string | null
+  region: string
+  country: string
+  category: string
+  type: string
+  link: string
+  pubDate: string
+  description: string
+}
+
+const WWR_FEED = "https://weworkremotely.com/remote-jobs.rss"
+
+function xmlTag(block: string, tag: string): string {
+  const m = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))
+  if (!m) return ""
+  return m[1].replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, "$1").trim()
+}
+
+export function parseWwrRss(xml: string): WwrItem[] {
+  const items: WwrItem[] = []
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const b = m[1]
+    const raw = decodeHtmlEntities(xmlTag(b, "title"))
+    const i = raw.indexOf(": ")
+    items.push({
+      title: i > 0 ? raw.slice(i + 2) : raw,
+      company: i > 0 ? raw.slice(0, i) : null,
+      region: decodeHtmlEntities(xmlTag(b, "region")),
+      country: decodeHtmlEntities(xmlTag(b, "country")),
+      category: decodeHtmlEntities(xmlTag(b, "category")),
+      type: decodeHtmlEntities(xmlTag(b, "type")),
+      link: xmlTag(b, "link") || xmlTag(b, "guid"),
+      pubDate: xmlTag(b, "pubDate"),
+      description: decodeHtmlEntities(xmlTag(b, "description")),
+    })
+  }
+  return items
+}
+
+function wwrId(link: string): string {
+  return link.replace(/^https?:\/\/(www\.)?weworkremotely\.com\/remote-jobs\//i, "").replace(/[?#].*$/, "")
+}
+
+function fromWwr(j: WwrItem, country: string, withDescription: boolean): Job {
+  const where = [j.region, j.country].filter(Boolean)
+  const text = htmlToText(j.description)
+  return {
+    id: `weworkremotely:${wwrId(j.link)}`,
+    source: "weworkremotely",
+    title: j.title,
+    company: j.company,
+    location: where.join(", ") || null,
+    eligibility: classifyEligibility(where.flatMap((w) => w.split(/[,;/]/)), country),
+    date: j.pubDate ? new Date(j.pubDate).toISOString() : null,
+    url: j.link,
+    employmentType: j.type || null,
+    salary: null,
+    tags: j.category ? [j.category] : [],
+    excerpt: excerpt(text),
+    ...(withDescription ? { description: text } : {}),
+  }
+}
+
+async function wwrFeed(): Promise<WwrItem[]> {
+  const xml = await httpGet(WWR_FEED, "application/rss+xml, application/xml;q=0.9, */*;q=0.8")
+  return xml ? parseWwrRss(xml) : []
+}
+
+async function searchWwr(q: SourceQuery): Promise<Job[]> {
+  if (q.page > 1) return []
+  const jobs = await wwrFeed()
+  return jobs.filter((j) => matchesQuery(q.query, j.title, j.company, j.category)).map((j) => fromWwr(j, q.country, false))
+}
+
+// ------------------------------------------------------------ Working Nomads
+// https://www.workingnomads.com/api/exposed_jobs/ - public JSON feed (a free
+// sample of their listings; applying is free). Only the free feed is used.
+
+interface WorkingNomadsJob {
+  url: string
+  title: string
+  description?: string
+  company_name?: string
+  category_name?: string
+  tags?: string
+  location?: string
+  pub_date?: string
+}
+
+const WORKINGNOMADS_FEED = "https://www.workingnomads.com/api/exposed_jobs/"
+
+function wnId(url: string): string {
+  const m = url.match(/\/job\/go\/(\d+)/)
+  return m ? m[1] : url
+}
+
+function fromWorkingNomads(j: WorkingNomadsJob, country: string, withDescription: boolean): Job {
+  const loc = (j.location ?? "").trim()
+  const text = htmlToText(j.description)
+  return {
+    id: `workingnomads:${wnId(j.url)}`,
+    source: "workingnomads",
+    title: j.title,
+    company: j.company_name ?? null,
+    location: loc || null,
+    eligibility: classifyEligibility(loc ? loc.split(/[,;/]/) : [], country),
+    date: j.pub_date ? new Date(j.pub_date).toISOString() : null,
+    url: j.url,
+    employmentType: null,
+    salary: null,
+    tags: [...(j.category_name ? [j.category_name] : []), ...(j.tags ? j.tags.split(",").map((t) => t.trim()) : [])],
+    excerpt: excerpt(text),
+    ...(withDescription ? { description: text } : {}),
+  }
+}
+
+async function workingNomadsFeed(): Promise<WorkingNomadsJob[]> {
+  return (await jsonGet<WorkingNomadsJob[]>(WORKINGNOMADS_FEED)) ?? []
+}
+
+async function searchWorkingNomads(q: SourceQuery): Promise<Job[]> {
+  if (q.page > 1) return []
+  const jobs = await workingNomadsFeed()
+  return jobs
+    .filter((j) => matchesQuery(q.query, j.title, j.company_name, j.category_name, j.tags))
+    .map((j) => fromWorkingNomads(j, q.country, false))
+}
+
 // ------------------------------------------------------------------ dispatch
 
 export async function searchSource(name: SourceName, q: SourceQuery): Promise<Job[]> {
@@ -237,6 +501,14 @@ export async function searchSource(name: SourceName, q: SourceQuery): Promise<Jo
       return searchRemotive(q)
     case "remoteok":
       return searchRemoteOk(q)
+    case "jobicy":
+      return searchJobicy(q)
+    case "arbeitnow":
+      return searchArbeitnow(q)
+    case "weworkremotely":
+      return searchWwr(q)
+    case "workingnomads":
+      return searchWorkingNomads(q)
   }
 }
 
@@ -246,7 +518,7 @@ export async function fetchDetail(rawId: string, country: string): Promise<Job |
   let source: SourceName | null = null
   let native = id
 
-  const prefixed = id.match(/^(himalayas|remotive|remoteok):(.+)$/i)
+  const prefixed = id.match(/^(himalayas|remotive|remoteok|jobicy|arbeitnow|weworkremotely|workingnomads):(.+)$/i)
   if (prefixed) {
     source = prefixed[1].toLowerCase() as SourceName
     native = prefixed[2]
@@ -257,8 +529,35 @@ export async function fetchDetail(rawId: string, country: string): Promise<Job |
     source = "remotive"
   } else if (/^https?:\/\/(www\.)?remoteok\.com\//i.test(id)) {
     source = "remoteok"
+  } else if (/^https?:\/\/(www\.)?jobicy\.com\//i.test(id)) {
+    source = "jobicy"
+  } else if (/^https?:\/\/(www\.)?arbeitnow\.com\//i.test(id)) {
+    source = "arbeitnow"
+  } else if (/^https?:\/\/(www\.)?weworkremotely\.com\//i.test(id)) {
+    source = "weworkremotely"
+    native = wwrId(id)
+  } else if (/^https?:\/\/(www\.)?workingnomads\.com\//i.test(id)) {
+    source = "workingnomads"
+    native = wnId(id)
   }
   if (!source) return null
+
+  if (source === "jobicy") {
+    const hit = (await jobicyFeed()).find((j) => String(j.id) === native || j.url === native)
+    return hit ? fromJobicy(hit, country, true) : null
+  }
+  if (source === "arbeitnow") {
+    const hit = (await arbeitnowFeed()).find((j) => j.slug === native || j.url === native)
+    return hit ? fromArbeitnow(hit, country, true) : null
+  }
+  if (source === "weworkremotely") {
+    const hit = (await wwrFeed()).find((j) => wwrId(j.link) === native)
+    return hit ? fromWwr(hit, country, true) : null
+  }
+  if (source === "workingnomads") {
+    const hit = (await workingNomadsFeed()).find((j) => wnId(j.url) === native)
+    return hit ? fromWorkingNomads(hit, country, true) : null
+  }
 
   if (source === "remotive") {
     const jobs = await remotiveFeed()
